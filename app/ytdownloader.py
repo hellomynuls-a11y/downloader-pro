@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+import tkinter.font as tkfont
 
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled
@@ -206,10 +207,12 @@ class StopSignal(DownloadCancelled):
 
 class Job:
     FIELDS = ("id", "url", "title", "quality", "status", "progress", "size",
-              "filename", "error", "created", "folder")
+              "filename", "error", "created", "folder", "also_mp3", "mp3_file")
 
-    def __init__(self, url, quality, folder, title=None):
+    def __init__(self, url, quality, folder, title=None, also_mp3=False):
         self.id = uuid.uuid4().hex[:12]
+        self.also_mp3 = bool(also_mp3) and quality not in ("mp3", "m4a")
+        self.mp3_file = ""
         self.url = url
         self.title = title or url
         self.quality = quality
@@ -238,6 +241,8 @@ class Job:
         for k in cls.FIELDS:
             if k in d:
                 setattr(j, k, d[k])
+        if j.status == "Converting to MP3":
+            j.status = "Completed"
         if j.status not in ("Completed", "Error", "Canceled"):
             j.status = "Paused"
         return j
@@ -281,7 +286,7 @@ class Manager:
         return None
 
     # adding
-    def add(self, url, quality=None, playlist=False):
+    def add(self, url, quality=None, playlist=False, also_mp3=False):
         url = (url or "").strip()
         if not url.startswith("http"):
             raise ValueError("Please enter a valid video link")
@@ -293,9 +298,9 @@ class Manager:
             sub = entries["title"] or "Playlist"
             folder = os.path.join(folder, sanitize(sub))
             os.makedirs(folder, exist_ok=True)
-            jobs = [Job(u, quality, folder, t) for u, t in entries["items"]]
+            jobs = [Job(u, quality, folder, t, also_mp3) for u, t in entries["items"]]
         else:
-            jobs = [Job(url, quality, folder)]
+            jobs = [Job(url, quality, folder, also_mp3=also_mp3)]
         with self.lock:
             self.jobs.extend(jobs)
             self._dirty = True
@@ -393,9 +398,11 @@ class Manager:
                     job.filename = fp or job.filename or ydl.prepare_filename(info)
                     if job.filename and os.path.exists(job.filename):
                         job.size = os.path.getsize(job.filename)
-            job.status = "Completed"
             job.progress = 100.0
             job.error = ""
+            if job.also_mp3 and job.filename and os.path.exists(job.filename):
+                self._to_mp3(job)
+            job.status = "Completed"
             self.notify("Download complete", job.title)
         except Exception as e:  # noqa: BLE001
             if job.stop == "pause":
@@ -414,6 +421,46 @@ class Manager:
             self._dirty = True
             self.save()
             self.schedule()
+
+    def _to_mp3(self, job):
+        """Convert the downloaded video file to an MP3 next to it (video is kept)."""
+        if not FFMPEG:
+            job.error = "ffmpeg is missing, cannot make MP3"
+            return False
+        src = job.filename
+        dst = os.path.splitext(src)[0] + ".mp3"
+        job.status = "Converting to MP3"
+        self._dirty = True
+        flags = 0x08000000 if IS_WIN else 0  # CREATE_NO_WINDOW
+        r = subprocess.run([FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-i", src,
+                            "-vn", "-c:a", "libmp3lame", "-b:a", "192k", dst],
+                           capture_output=True, creationflags=flags)
+        if r.returncode == 0 and os.path.exists(dst):
+            job.mp3_file = dst
+            return True
+        job.error = "MP3 conversion failed: " + r.stderr.decode("utf-8", "ignore")[-200:]
+        return False
+
+    def convert_mp3(self, jid, done=None):
+        """Make an MP3 from an already downloaded video (runs in background)."""
+        j = self.get(jid)
+        if not j or j.status != "Completed" or j.quality in ("mp3", "m4a"):
+            return False
+        if not (j.filename and os.path.exists(j.filename)):
+            return False
+
+        def work():
+            ok = self._to_mp3(j)
+            j.status = "Completed"
+            self._dirty = True
+            self.save()
+            if ok:
+                self.notify("MP3 ready", os.path.basename(j.mp3_file))
+            if done:
+                done(j, ok)
+
+        threading.Thread(target=work, daemon=True).start()
+        return True
 
     def _cleanup(self, job):
         for f in list(job.tmpfiles):
@@ -703,8 +750,8 @@ class App:
 
         self.root = tk.Tk()
         self.root.title(f"{APP_NAME}  v{VERSION}")
-        self.root.geometry("1040x600")
-        self.root.minsize(820, 420)
+        self.root.geometry("1120x620")
+        self.root.minsize(980, 420)
         self.root.configure(bg=BG)
         ico = os.path.join(resource_dir(), "assets", "icon.ico")
         if IS_WIN and os.path.exists(ico):
@@ -738,15 +785,32 @@ class App:
         st.configure("Title.TLabel", background="white", font=("Segoe UI Semibold", 11))
         st.configure("Status.TLabel", background="#e8ebf2", foreground="#444",
                      padding=(10, 4))
-        st.configure("TButton", padding=(12, 6), relief="flat", background="white",
-                     bordercolor="#d5d9e2")
-        st.map("TButton", background=[("active", "#eef2fb")])
+        st.configure("TButton", padding=(12, 6), width=-6, relief="raised", background="white",
+                     bordercolor="#c3c9d4", lightcolor="white", darkcolor="#c3c9d4",
+                     foreground="#1f2937")
+        st.map("TButton",
+               background=[("pressed", "#d6e4fd"), ("active", "#e8f0fe")],
+               bordercolor=[("active", ACCENT), ("focus", ACCENT)],
+               foreground=[("disabled", "#9aa0a6")])
         st.configure("Accent.TButton", background=ACCENT, foreground="white",
-                     font=("Segoe UI Semibold", 10), bordercolor=ACCENT, padding=(18, 7))
-        st.map("Accent.TButton", background=[("active", "#1765cc"), ("disabled", "#9bbcf0")])
-        st.configure("Tool.TButton", padding=(10, 5), background=BG, bordercolor=BG)
-        st.map("Tool.TButton", background=[("active", "#e3e8f3")])
+                     font=("Segoe UI Semibold", 10), bordercolor=ACCENT, lightcolor=ACCENT,
+                     darkcolor="#1558b0", padding=(18, 7))
+        st.map("Accent.TButton", background=[("pressed", "#1558b0"), ("active", "#1765cc"),
+                                             ("disabled", "#9bbcf0")],
+               foreground=[("disabled", "white")], bordercolor=[("active", "#1558b0")])
+        st.configure("Mp3.TButton", background="#7b1fa2", foreground="white",
+                     font=("Segoe UI Semibold", 10), bordercolor="#7b1fa2", lightcolor="#7b1fa2",
+                     darkcolor="#5e1580", padding=(14, 7))
+        st.map("Mp3.TButton", background=[("pressed", "#5e1580"), ("active", "#6a1b9a"),
+                                          ("disabled", "#c9a3d9")],
+               foreground=[("disabled", "white")])
+        st.configure("Tool.TButton", padding=(10, 5), width=-4, background="white", bordercolor="#c3c9d4",
+                     lightcolor="white", darkcolor="#c3c9d4", foreground="#1f2937")
+        st.map("Tool.TButton", background=[("pressed", "#d6e4fd"), ("active", "#e8f0fe")],
+               bordercolor=[("active", ACCENT)])
+        self.list_font = tkfont.Font(family="Segoe UI", size=10)
         st.configure("Treeview", rowheight=30, background="white", fieldbackground="white",
+                     font=self.list_font,
                      bordercolor="#e1e4ea")
         st.configure("Treeview.Heading", font=("Segoe UI Semibold", 9),
                      background="#eef1f6", relief="flat", padding=(6, 5))
@@ -754,6 +818,8 @@ class App:
                foreground=[("selected", "#000")])
         st.configure("TEntry", padding=6)
         st.configure("TCombobox", padding=5)
+        st.map("TCombobox", fieldbackground=[("readonly", "white")],
+               selectbackground=[("readonly", "white")], selectforeground=[("readonly", "#1f2937")])
         st.configure("Card.TCheckbutton", background="white")
 
     def _build(self):
@@ -762,53 +828,74 @@ class App:
         card = ttk.Frame(r, style="Card.TFrame", padding=14)
         card.pack(fill="x", padx=12, pady=(12, 6))
         ttk.Label(card, text="Paste a video link  (YouTube, TikTok, Facebook, Instagram, Pinterest…)", style="Title.TLabel").grid(
-            row=0, column=0, columnspan=5, sticky="w", pady=(0, 8))
+            row=0, column=0, columnspan=6, sticky="w", pady=(0, 8))
         self.url_var = tk.StringVar()
         self.url_entry = ttk.Entry(card, textvariable=self.url_var, font=("Segoe UI", 10))
         self.url_entry.grid(row=1, column=0, sticky="ew", ipady=2)
         self.url_entry.bind("<Return>", lambda e: self.add_download())
-        ttk.Button(card, text="Paste", command=self.paste).grid(row=1, column=1, padx=(6, 0))
+        ttk.Button(card, text="📋 Paste", command=self.paste, cursor="hand2").grid(
+            row=1, column=1, padx=(6, 0))
         self.q_var = tk.StringVar(value=QUALITY_LABEL.get(self.settings["default_quality"],
                                                           QUALITIES[0][1]))
         qbox = ttk.Combobox(card, textvariable=self.q_var, state="readonly", width=20,
                             values=[l for _, l in QUALITIES])
         qbox.grid(row=1, column=2, padx=6)
         self.pl_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(card, text="Whole playlist", variable=self.pl_var,
-                        style="Card.TCheckbutton").grid(row=1, column=3, padx=(0, 8))
+        self.mp3_var = tk.BooleanVar(value=self.settings.get("also_mp3", False))
+        opts = ttk.Frame(card, style="Card.TFrame")
+        opts.grid(row=1, column=3, padx=(0, 8))
+        ttk.Checkbutton(opts, text="Whole playlist", variable=self.pl_var, cursor="hand2",
+                        style="Card.TCheckbutton").pack(anchor="w")
+        ttk.Checkbutton(opts, text="Also save MP3", variable=self.mp3_var, cursor="hand2",
+                        style="Card.TCheckbutton", command=self._save_mp3_pref).pack(anchor="w")
         self.add_btn = ttk.Button(card, text="⬇  Download", style="Accent.TButton",
-                                  command=self.add_download)
+                                  command=self.add_download, cursor="hand2")
         self.add_btn.grid(row=1, column=4)
+        self.mp3_btn = ttk.Button(card, text="🎵  MP3", style="Mp3.TButton",
+                                  command=lambda: self.add_download(force_quality="mp3"),
+                                  cursor="hand2")
+        self.mp3_btn.grid(row=1, column=5, padx=(6, 0))
         card.columnconfigure(0, weight=1)
 
         # --- toolbar
         tb = ttk.Frame(r, padding=(12, 2))
         tb.pack(fill="x")
-        for text, cmd in (("▶  Resume", lambda: self._each(self.manager.resume)),
-                          ("⏸  Pause", lambda: self._each(self.manager.pause)),
-                          ("✖  Cancel", lambda: self._each(self.manager.cancel)),
-                          ("🗑  Remove", self.remove_selected),
-                          ("🧹  Clear finished", self.manager.clear_finished)):
-            ttk.Button(tb, text=text, style="Tool.TButton", command=cmd).pack(side="left")
-        for text, cmd in (("ℹ  About", self.show_about),
-                          ("⚙  Settings", self.open_settings),
-                          ("🧩  Chrome extension", self.show_extension_help),
-                          ("📂  Open folder", lambda: open_path(self.settings["download_dir"]))):
-            ttk.Button(tb, text=text, style="Tool.TButton", command=cmd).pack(side="right")
+
+        def tool(text, cmd, side, tip=None):
+            b = ttk.Button(tb, text=text, style="Tool.TButton", command=cmd, cursor="hand2")
+            b.pack(side=side, padx=(0, 4) if side == "left" else (4, 0))
+            return b
+
+        tool("▶ Resume", lambda: self._each(self.manager.resume), "left")
+        tool("⏸ Pause", lambda: self._each(self.manager.pause), "left")
+        tool("✖ Cancel", lambda: self._each(self.manager.cancel), "left")
+        tool("🗑 Remove", self.remove_selected, "left")
+        tool("🎵 To MP3", self.convert_selected, "left")
+        tool("🧹 Clear done", self.manager.clear_finished, "left")
+        tool("ℹ About", self.show_about, "right")
+        tool("⚙ Settings", self.open_settings, "right")
+        tool("🧩 Extension", self.show_extension_help, "right")
+        tool("📂 Folder", lambda: open_path(self.settings["download_dir"]), "right")
 
         # --- list
         wrap = ttk.Frame(r, padding=(12, 4, 12, 8))
         wrap.pack(fill="both", expand=True)
         cols = ("name", "quality", "size", "progress", "speed", "eta", "status")
         self.tree = ttk.Treeview(wrap, columns=cols, show="headings", selectmode="extended")
-        heads = {"name": ("File name", 360, "w"), "quality": ("Quality", 110, "w"),
-                 "size": ("Size", 80, "e"), "progress": ("Progress", 170, "w"),
-                 "speed": ("Speed", 90, "e"), "eta": ("Time left", 80, "e"),
+        heads = {"name": ("File name", 340, "w"), "quality": ("Quality", 105, "w"),
+                 "size": ("Size", 80, "e"), "progress": ("Progress", 190, "w"),
+                 "speed": ("Speed", 90, "e"), "eta": ("Time left", 75, "e"),
                  "status": ("Status", 150, "w")}
         for c in cols:
             t, w, a = heads[c]
             self.tree.heading(c, text=t, anchor=a)
-            self.tree.column(c, width=w, anchor=a, stretch=(c == "name"))
+            self.tree.column(c, width=w, minwidth=60 if c != "name" else 160, anchor=a,
+                             stretch=(c == "name"))
+        self._trim_cache = {}
+        self._last_name_w = 0
+        # re-trim titles when the window or a column is resized
+        self.tree.bind("<Configure>", lambda e: self._mark_dirty(), add="+")
+        self.tree.bind("<ButtonRelease-1>", lambda e: self._mark_dirty(), add="+")
         sb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -823,6 +910,7 @@ class App:
         self.menu = tk.Menu(r, tearoff=0)
         self.menu.add_command(label="Open file", command=self.open_selected)
         self.menu.add_command(label="Show in folder", command=self.reveal_selected)
+        self.menu.add_command(label="Convert to MP3", command=self.convert_selected)
         self.menu.add_separator()
         self.menu.add_command(label="Resume", command=lambda: self._each(self.manager.resume))
         self.menu.add_command(label="Pause", command=lambda: self._each(self.manager.pause))
@@ -849,19 +937,39 @@ class App:
         except tk.TclError:
             pass
 
-    def add_download(self):
+    def _save_mp3_pref(self):
+        self.settings["also_mp3"] = self.mp3_var.get()
+        save_settings(self.settings)
+
+    def convert_selected(self):
+        sel = [j for j in self.selected() if j.status == "Completed"]
+        if not sel:
+            messagebox.showinfo(APP_NAME, "Select a completed video in the list first.")
+            return
+        started = 0
+        for j in sel:
+            if j.quality in ("mp3", "m4a"):
+                continue
+            if self.manager.convert_mp3(j.id):
+                started += 1
+        self.set_status(f"Making {started} MP3 file(s)…" if started else
+                        "Nothing to convert (file missing or already audio)")
+
+    def add_download(self, force_quality=None):
         url = self.url_var.get().strip()
         if not url:
             self.paste()
             url = self.url_var.get().strip()
-        q = LABEL_QUALITY.get(self.q_var.get(), "best")
+        q = force_quality or LABEL_QUALITY.get(self.q_var.get(), "best")
         pl = self.pl_var.get()
+        also = self.mp3_var.get() and not force_quality
         self.add_btn.state(["disabled"])
+        self.mp3_btn.state(["disabled"])
         self.set_status("Getting video details…")
 
         def work():
             try:
-                jobs = self.manager.add(url, q, pl)
+                jobs = self.manager.add(url, q, pl, also)
                 self.ui_queue.put(("added", len(jobs)))
                 self.ui_queue.put(("clear_url", None))
             except Exception as e:  # noqa: BLE001
@@ -937,6 +1045,7 @@ class App:
                     messagebox.showerror(APP_NAME, val)
                 elif kind == "enable_add":
                     self.add_btn.state(["!disabled"])
+                    self.mp3_btn.state(["!disabled"])
                 elif kind == "clear_url":
                     self.url_var.set("")
                 elif kind == "show":
@@ -951,6 +1060,30 @@ class App:
             self._refresh()
         self.root.after(400, self._poll)
 
+    def _mark_dirty(self):
+        self.manager._dirty = True
+
+    def _fit(self, text, width):
+        """Shorten text with '…' so it fits in `width` pixels."""
+        key = (text, width)
+        if key in self._trim_cache:
+            return self._trim_cache[key]
+        m = self.list_font.measure
+        out = text
+        if m(text) > width:
+            lo, hi = 0, len(text)
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if m(text[:mid].rstrip() + "…") <= width:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            out = text[:lo].rstrip() + "…"
+        if len(self._trim_cache) > 2000:
+            self._trim_cache.clear()
+        self._trim_cache[key] = out
+        return out
+
     def _refresh(self):
         with self.manager.lock:
             jobs = list(self.manager.jobs)
@@ -959,15 +1092,24 @@ class App:
         for iid in existing - set(ids):
             self.tree.delete(iid)
         for idx, j in enumerate(jobs):
-            bar_n = int(j.progress / 10)
-            bar = "█" * bar_n + "░" * (10 - bar_n)
+            name_w = max(60, int(self.tree.column("name", "width")) - 18)
+            bar_n = int(round(j.progress / 12.5))
+            bar = "█" * bar_n + "░" * (8 - bar_n)
+            pct = "100%" if j.progress >= 100 else f"{j.progress:.1f}%"
             status = j.status
+            if j.status == "Completed" and j.mp3_file:
+                status = "Completed + MP3"
             if j.status == "Error":
                 status = "Error – " + (j.error[:60] if j.error else "")
-            vals = (j.title, QUALITY_LABEL.get(j.quality, j.quality).split(" (")[0],
-                    human_size(j.size), f"{bar}  {j.progress:5.1f}%",
+            qual = QUALITY_LABEL.get(j.quality, j.quality).split(" (")[0]
+            qual = qual.replace("Audio only - ", "")
+            if j.also_mp3:
+                qual += " + MP3"
+            status_w = max(40, int(self.tree.column("status", "width")) - 12)
+            vals = (self._fit(j.title, name_w), self._fit(qual, int(self.tree.column("quality", "width")) - 12),
+                    human_size(j.size), f"{pct:>6}  {bar}",
                     (human_size(j.speed) + "/s") if j.speed else "",
-                    human_eta(j.eta), status)
+                    human_eta(j.eta), self._fit(status, status_w))
             tag = ("done",) if j.status == "Completed" else ("error",) if j.status == "Error" \
                 else ("muted",) if j.status in ("Paused", "Canceled", "Queued") else ()
             if j.id in existing:
