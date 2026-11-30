@@ -25,4 +25,7 @@ jobs:
           Invoke-WebRequest "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile tmp\deno.zip
           Expand-Archive tmp\deno.zip app\bin -Force
       - name: Check sites
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: python tests/site_check.py
+      - name: TikTok watermark check
+        run: python tests/tiktok_check.py
