@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 360px; margin: 0; font: 13px "Segoe UI", Roboto, Arial, sans-serif; color: #202124; background: #f4f6fa; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #1a73e8; color: #fff; }
+  header img { width: 26px; height: 26px; }
+  header b { font-size: 15px; flex: 1; }
+  #state { font-size: 12px; background: rgba(255,255,255,.2); padding: 2px 8px; border-radius: 10px; }
+  .card { background: #fff; margin: 10px; border-radius: 10px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .row { display: flex; gap: 8px; }
+  select { flex: 1; padding: 6px; border: 1px solid #d5d9e2; border-radius: 6px; }
+  button { border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-weight: 600; }
+  .primary { background: #1a73e8; color: #fff; }
+  .primary:disabled { background: #9bbcf0; }
+  .muted { color: #5f6368; }
+  .job { padding: 8px 0; border-bottom: 1px solid #eee; }
+  .job:last-child { border: 0; }
+  .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .bar { height: 6px; background: #e8eaed; border-radius: 3px; margin: 6px 0 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #1a73e8; }
+  .done .bar i { background: #1e8e3e; }
+  .err .bar i { background: #d93025; }
+  .meta { display: flex; justify-content: space-between; font-size: 12px; color: #5f6368; }
+  .ctl button { background: none; color: #1a73e8; padding: 0 0 0 10px; font-weight: 600; }
+  #offline { display: none; color: #c5221f; line-height: 1.5; }
+  a { color: #1a73e8; cursor: pointer; }
+</style>
+</head>
+<body>
+<header><img src="icons/icon48.png" alt=""><b>YT Downloader</b><span id="state">…</span></header>
+<div class="card" id="offline">The YT Downloader app is not running.<br>Open <b>YT Downloader</b> from the Windows Start menu, then try again.</div>
+<div class="card" id="quick">
+  <div class="muted" id="cur" style="margin-bottom:8px">Open a YouTube video to download it.</div>
+  <div class="row">
+    <select id="q">
+      <option value="best">Best quality</option>
+      <option value="2160">2160p (4K)</option>
+      <option value="1440">1440p</option>
+      <option value="1080">1080p</option>
+      <option value="720">720p</option>
+      <option value="480">480p</option>
+      <option value="360">360p</option>
+      <option value="mp3">Audio MP3</option>
+      <option value="m4a">Audio M4A</option>
+    </select>
+    <button class="primary" id="go" disabled>Download</button>
+  </div>
+</div>
+<div class="card">
+  <div class="meta" style="margin-bottom:4px"><b style="color:#202124">Recent downloads</b><a id="open">Open app</a></div>
+  <div id="jobs" class="muted">No downloads yet.</div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

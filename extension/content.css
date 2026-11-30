@@ -1,0 +1,40 @@
+.ytd-dl-wrap { position: absolute; z-index: 70; font-family: Roboto, "Segoe UI", Arial, sans-serif; }
+.ytd-dl-player-wrap { top: 12px; right: 12px; opacity: .35; transition: opacity .2s; }
+#movie_player:hover .ytd-dl-player-wrap, .ytd-dl-player-wrap:hover, .ytd-dl-wrap:has(.ytd-dl-panel) { opacity: 1; }
+.ytd-dl-float-wrap { position: fixed; right: 24px; bottom: 24px; z-index: 3000; }
+
+.ytd-dl-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #1a73e8; color: #fff; border: 0; border-radius: 18px;
+  padding: 7px 14px 7px 10px; font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+.ytd-dl-btn:hover { background: #1765cc; }
+
+.ytd-dl-panel {
+  position: absolute; right: 0; top: 42px; width: 270px; max-height: 360px; overflow: auto;
+  background: #fff; color: #202124; border-radius: 12px; padding: 6px 0;
+  box-shadow: 0 8px 28px rgba(0,0,0,.35); font-size: 14px;
+}
+.ytd-dl-float-wrap .ytd-dl-panel { top: auto; bottom: 46px; }
+.ytd-dl-head { padding: 8px 16px 6px; font-weight: 700; font-size: 13px; color: #5f6368; text-transform: uppercase; letter-spacing: .4px; }
+.ytd-dl-opt {
+  display: flex; justify-content: space-between; width: 100%; border: 0; background: none;
+  padding: 10px 16px; font-size: 14px; color: #202124; cursor: pointer; text-align: left;
+}
+.ytd-dl-opt:hover { background: #e8f0fe; }
+.ytd-dl-size { color: #5f6368; font-size: 13px; }
+.ytd-dl-loading, .ytd-dl-err { padding: 12px 16px; color: #5f6368; display: flex; gap: 10px; align-items: center; line-height: 1.4; }
+.ytd-dl-err { color: #c5221f; }
+.ytd-dl-pl { display: flex; gap: 8px; align-items: center; padding: 10px 16px 6px; border-top: 1px solid #eee; font-size: 13px; cursor: pointer; }
+.ytd-dl-spin { width: 16px; height: 16px; border: 2px solid #c6dafc; border-top-color: #1a73e8; border-radius: 50%; animation: ytd-spin .8s linear infinite; flex: none; }
+@keyframes ytd-spin { to { transform: rotate(360deg); } }
+
+.ytd-dl-toast {
+  position: fixed; left: 50%; bottom: 32px; transform: translate(-50%, 20px); opacity: 0;
+  background: #202124; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 14px;
+  z-index: 99999; transition: all .25s; font-family: Roboto, "Segoe UI", Arial, sans-serif;
+  box-shadow: 0 4px 16px rgba(0,0,0,.3); max-width: 80vw;
+}
+.ytd-dl-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.ytd-dl-toast.ytd-dl-err { background: #c5221f; color: #fff; display: block; padding: 12px 20px; }
