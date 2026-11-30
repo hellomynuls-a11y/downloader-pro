@@ -1,0 +1,28 @@
+name: Site download test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tests/**", ".github/workflows/site-test.yml"]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        shell: pwsh
+        run: |
+          pip install -U "yt-dlp[default]" | Out-Null
+          New-Item -ItemType Directory -Force app\bin, tmp | Out-Null
+          Invoke-WebRequest "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile tmp\ffmpeg.zip
+          Expand-Archive tmp\ffmpeg.zip tmp\ffmpeg
+          Get-ChildItem tmp\ffmpeg -Recurse -Include ffmpeg.exe,ffprobe.exe | Copy-Item -Destination app\bin
+          Invoke-WebRequest "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" -OutFile tmp\deno.zip
+          Expand-Archive tmp\deno.zip app\bin -Force
+      - name: Check sites
+        run: python tests/site_check.py

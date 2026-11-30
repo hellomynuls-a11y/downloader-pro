@@ -3,6 +3,7 @@ name: Build Windows installer
 on:
   push:
     branches: [main]
+    paths-ignore: ["tests/**", ".github/workflows/site-test.yml", "README.md"]
   workflow_dispatch:
   schedule:
     # Rebuild every Monday so the bundled yt-dlp stays up to date with YouTube changes
