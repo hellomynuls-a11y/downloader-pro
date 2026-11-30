@@ -1,4 +1,4 @@
-// Talks to the YT Downloader desktop app on 127.0.0.1:9614.
+// Talks to the Downloader Pro desktop app on 127.0.0.1:9614.
 const API = "http://127.0.0.1:9614";
 
 async function call(path, body) {
@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: "ytd-link",
-    title: "Download with YT Downloader",
+    title: "Download with Downloader Pro",
     contexts: ["link", "page", "video"],
     documentUrlPatterns: ["*://*.youtube.com/*"],
     targetUrlPatterns: ["*://*.youtube.com/*", "*://youtu.be/*"]

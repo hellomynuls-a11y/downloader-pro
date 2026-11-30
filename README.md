@@ -1,10 +1,13 @@
-# YT Downloader
+# Downloader Pro
 
-IDM-এর মতো YouTube ভিডিও ডাউনলোডার (Windows) + Chrome এক্সটেনশন।
+IDM-এর মতো ভিডিও ডাউনলোডার (Windows) + Chrome এক্সটেনশন। YouTube, TikTok (ওয়াটারমার্ক ছাড়া), Facebook, Instagram, Pinterest।
+
+**Developer:** Mynul Hasan  
+**Copyright © 2026 Mynul Hasan.** All rights reserved.
 
 ## ডাউনলোড ও ইনস্টল
 
-1. এই repo-র **Releases** থেকে `YT-Downloader-Setup.exe` নামান।
+1. এই repo-র **Releases** থেকে `Downloader-Pro-Setup.exe` নামান।
 2. Setup চালান → Next → Install। (Windows "unknown publisher" দেখালে **More info → Run anyway**)
 3. অ্যাপ খুলে লিংক পেস্ট করুন → কোয়ালিটি বাছুন → **Download**।
 
@@ -13,8 +16,8 @@ IDM-এর মতো YouTube ভিডিও ডাউনলোডার (Window
 1. Chrome-এ যান: `chrome://extensions`
 2. উপরে ডান কোণে **Developer mode** চালু করুন।
 3. **Load unpacked** → এই ফোল্ডার বাছুন:
-   `C:\Users\<আপনার নাম>\AppData\Local\Programs\YT Downloader\extension`
-   (Start menu-তে "YT Downloader - Chrome extension folder" শর্টকাটও আছে)
+   `C:\Users\<আপনার নাম>\AppData\Local\Programs\Downloader Pro\extension`
+   (Start menu-তে "Downloader Pro - Chrome extension folder" শর্টকাটও আছে)
 4. যেকোনো YouTube ভিডিও খুলুন। ভিডিওর উপরে ডান কোণে নীল **Download** বাটন আসবে।
 
 > এক্সটেনশন কাজ করতে অ্যাপ চালু থাকতে হবে। জানালা বন্ধ করলেও অ্যাপ tray-তে (ঘড়ির পাশে) চলতে থাকে।

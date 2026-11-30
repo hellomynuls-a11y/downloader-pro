@@ -60,7 +60,7 @@
   }
 
   function offlineMessage(err) {
-    if (err === "APP_OFFLINE") return "YT Downloader app is not running. Open it from the Start menu, then try again.";
+    if (err === "APP_OFFLINE") return "Downloader Pro app is not running. Open it from the Start menu, then try again.";
     if (err === "EXT_RELOADED") return "Extension was updated. Please refresh this page.";
     return err || "Something went wrong";
   }
@@ -110,7 +110,7 @@
           const r = await send({ type: "download", url: playlist ? vid.listUrl : vid.url, quality: o.quality, playlist });
           if (r.ok) {
             chrome.storage.local.set({ quality: o.quality });
-            toast(playlist ? `Playlist sent to YT Downloader (${r.data.count} videos)` : "Download started in YT Downloader ✓");
+            toast(playlist ? `Playlist sent to Downloader Pro (${r.data.count} videos)` : "Download started in Downloader Pro ✓");
           } else toast(offlineMessage(r.error), "err");
         }
       }, [el("span", { class: "ytd-dl-q", text: o.label }), el("span", { class: "ytd-dl-size", text: o.size || "" })]);
@@ -118,7 +118,7 @@
   }
 
   function makeButton(extraClass) {
-    const b = el("button", { class: "ytd-dl-btn " + extraClass, title: "Download with YT Downloader" },
+    const b = el("button", { class: "ytd-dl-btn " + extraClass, title: "Download with Downloader Pro" },
       [downloadIcon(), el("span", { text: "Download" })]);
     b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openPanel(b); });
     return el("div", { class: "ytd-dl-wrap " + extraClass + "-wrap" }, [b]);

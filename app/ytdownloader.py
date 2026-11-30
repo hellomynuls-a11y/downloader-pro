@@ -1,5 +1,6 @@
 """
-YT Downloader - an IDM-style YouTube downloader for Windows.
+Downloader Pro - an IDM-style video downloader for Windows.
+Developed by Mynul Hasan.  Copyright (c) 2026 Mynul Hasan. All rights reserved.
 
 * Desktop window with a download queue (pause / resume / cancel)
 * Runs a tiny local server on 127.0.0.1:9614 so the Chrome extension
@@ -27,8 +28,11 @@ from tkinter import filedialog, messagebox, ttk
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled
 
-APP_NAME = "YT Downloader"
-APP_ID = "YTDownloader"
+APP_NAME = "Downloader Pro"
+APP_ID = "DownloaderPro"
+OLD_APP_ID = "YTDownloader"
+DEVELOPER = "Mynul Hasan"
+COPYRIGHT = "\u00a9 2026 Mynul Hasan. All rights reserved."
 VERSION = "1.0.0"
 PORT = 9614
 REPO_URL = "https://github.com/hellomynuls-a11y/yt-downloader"
@@ -51,6 +55,14 @@ def resource_dir():
 def data_dir():
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
     d = os.path.join(base, APP_ID)
+    old = os.path.join(base, OLD_APP_ID)
+    if not os.path.isdir(d) and os.path.isdir(old):
+        # carry over settings / download list from the old "YT Downloader" name
+        import shutil
+        try:
+            shutil.copytree(old, d)
+        except OSError:
+            pass
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -75,7 +87,7 @@ JOBS_FILE = os.path.join(data_dir(), "downloads.json")
 
 
 def default_download_dir():
-    d = os.path.join(os.path.expanduser("~"), "Downloads", "YT Downloader")
+    d = os.path.join(os.path.expanduser("~"), "Downloads", "Downloader Pro")
     return d
 
 
@@ -629,6 +641,10 @@ def set_autostart(enabled):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
                             winreg.KEY_SET_VALUE) as k:
+            try:
+                winreg.DeleteValue(k, OLD_APP_ID)
+            except FileNotFoundError:
+                pass
             if enabled:
                 exe = sys.executable if getattr(sys, "frozen", False) else \
                     f'{sys.executable}" "{os.path.abspath(__file__)}'
@@ -745,7 +761,7 @@ class App:
         # --- add bar
         card = ttk.Frame(r, style="Card.TFrame", padding=14)
         card.pack(fill="x", padx=12, pady=(12, 6))
-        ttk.Label(card, text="Paste a YouTube link", style="Title.TLabel").grid(
+        ttk.Label(card, text="Paste a video link  (YouTube, TikTok, Facebook, Instagram, Pinterest…)", style="Title.TLabel").grid(
             row=0, column=0, columnspan=5, sticky="w", pady=(0, 8))
         self.url_var = tk.StringVar()
         self.url_entry = ttk.Entry(card, textvariable=self.url_var, font=("Segoe UI", 10))
@@ -774,7 +790,8 @@ class App:
                           ("🗑  Remove", self.remove_selected),
                           ("🧹  Clear finished", self.manager.clear_finished)):
             ttk.Button(tb, text=text, style="Tool.TButton", command=cmd).pack(side="left")
-        for text, cmd in (("⚙  Settings", self.open_settings),
+        for text, cmd in (("ℹ  About", self.show_about),
+                          ("⚙  Settings", self.open_settings),
                           ("🧩  Chrome extension", self.show_extension_help),
                           ("📂  Open folder", lambda: open_path(self.settings["download_dir"]))):
             ttk.Button(tb, text=text, style="Tool.TButton", command=cmd).pack(side="right")
@@ -982,7 +999,7 @@ class App:
         except Exception:
             img = Image.new("RGB", (64, 64), ACCENT)
         menu = pystray.Menu(
-            pystray.MenuItem("Open YT Downloader", lambda: self.ui_queue.put(("show", None)),
+            pystray.MenuItem("Open Downloader Pro", lambda: self.ui_queue.put(("show", None)),
                              default=True),
             pystray.MenuItem("Quit", lambda: self.ui_queue.put(("quit", None))),
         )
@@ -1121,11 +1138,35 @@ class App:
         self.root.clipboard_clear()
         self.root.clipboard_append("chrome://extensions")
 
+    def show_about(self):
+        w = tk.Toplevel(self.root)
+        w.title("About " + APP_NAME)
+        w.configure(bg="white")
+        w.transient(self.root)
+        w.resizable(False, False)
+        f = ttk.Frame(w, style="Card.TFrame", padding=(36, 24))
+        f.pack(fill="both", expand=True)
+        try:
+            from PIL import Image, ImageTk
+            img = Image.open(os.path.join(resource_dir(), "assets", "icon.png")).resize((88, 88))
+            self._about_img = ImageTk.PhotoImage(img)
+            ttk.Label(f, image=self._about_img, style="Card.TLabel").pack()
+        except Exception:
+            pass
+        ttk.Label(f, text=APP_NAME, style="Card.TLabel",
+                  font=("Segoe UI Semibold", 18)).pack(pady=(10, 0))
+        ttk.Label(f, text=f"Version {VERSION}", style="Card.TLabel",
+                  foreground="#666").pack()
+        ttk.Label(f, text=f"Developed by {DEVELOPER}", style="Card.TLabel").pack(pady=(14, 0))
+        ttk.Label(f, text=COPYRIGHT, style="Card.TLabel", foreground="#666").pack(pady=(2, 16))
+        ttk.Button(f, text="Close", style="Accent.TButton", command=w.destroy).pack()
+        w.grab_set()
+
     def run(self, show_hints=True):
         if not self.server and show_hints:
             messagebox.showwarning(
                 APP_NAME, f"Port {PORT} is busy, so the Chrome button will not work.\n"
-                          "Close other copies of YT Downloader and restart.")
+                          "Close other copies of Downloader Pro and restart.")
         if show_hints and not self.settings.get("_ext_hint_shown"):
             self.settings["_ext_hint_shown"] = True
             save_settings(self.settings)

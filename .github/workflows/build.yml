@@ -1,4 +1,4 @@
-name: Build Windows installer
+name: Build Downloader Pro
 
 on:
   push:
@@ -46,11 +46,13 @@ jobs:
         run: |
           (Get-Content app\ytdownloader.py) -replace 'VERSION = "1.0.0"', "VERSION = `"$env:APP_VERSION`"" | Set-Content app\ytdownloader.py
           (Get-Content extension\manifest.json) -replace '"version": "1.0.0"', "`"version`": `"$env:APP_VERSION`"" | Set-Content extension\manifest.json
+          (Get-Content installer\version_info.txt) -replace '__BUILD__', "${{ github.run_number }}" | Set-Content installer\version_info.txt
 
       - name: Build app (PyInstaller)
         run: >
           pyinstaller --noconfirm --clean --windowed
-          --name "YT Downloader"
+          --name "Downloader Pro"
+          --version-file installer/version_info.txt
           --icon assets/icon.ico
           --add-data "assets;assets"
           --collect-all yt_dlp_ejs
@@ -60,16 +62,16 @@ jobs:
       - name: Add ffmpeg, deno and the Chrome extension
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force "dist\YT Downloader\bin" | Out-Null
-          Copy-Item bin\* "dist\YT Downloader\bin\"
-          Copy-Item extension "dist\YT Downloader\extension" -Recurse
-          Compress-Archive -Path extension\* -DestinationPath YT-Downloader-Chrome-Extension.zip -Force
+          New-Item -ItemType Directory -Force "dist\Downloader Pro\bin" | Out-Null
+          Copy-Item bin\* "dist\Downloader Pro\bin\"
+          Copy-Item extension "dist\Downloader Pro\extension" -Recurse
+          Compress-Archive -Path extension\* -DestinationPath Downloader-Pro-Chrome-Extension.zip -Force
 
       - name: Smoke test the built app
         shell: pwsh
         run: |
           $env:APPDATA = "$PWD\tmp\appdata"
-          $p = Start-Process -FilePath "dist\YT Downloader\YT Downloader.exe" -ArgumentList "--minimized" -PassThru
+          $p = Start-Process -FilePath "dist\Downloader Pro\Downloader Pro.exe" -ArgumentList "--minimized" -PassThru
           $ok = $false
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Seconds 2
@@ -101,20 +103,22 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: YT-Downloader-${{ env.APP_VERSION }}
+          name: Downloader-Pro-${{ env.APP_VERSION }}
           path: |
-            Output/YT-Downloader-Setup.exe
-            YT-Downloader-Chrome-Extension.zip
+            Output/Downloader-Pro-Setup.exe
+            Downloader-Pro-Chrome-Extension.zip
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}
-          name: YT Downloader ${{ env.APP_VERSION }}
+          name: Downloader Pro ${{ env.APP_VERSION }}
           make_latest: true
           body: |
-            **Download `YT-Downloader-Setup.exe`** below and run it.
-            The Chrome extension is installed with the app (Start menu → "YT Downloader - Chrome extension folder").
+            Developed by Mynul Hasan · © 2026 Mynul Hasan
+
+            **Download `Downloader-Pro-Setup.exe`** below and run it.
+            The Chrome extension is installed with the app (Start menu → "Downloader Pro - Chrome extension folder").
           files: |
-            Output/YT-Downloader-Setup.exe
-            YT-Downloader-Chrome-Extension.zip
+            Output/Downloader-Pro-Setup.exe
+            Downloader-Pro-Chrome-Extension.zip
