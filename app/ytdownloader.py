@@ -29,6 +29,10 @@ import tkinter.font as tkfont
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled
 
+import boost
+
+boost.install()
+
 APP_NAME = "Downloader Pro"
 APP_ID = "DownloaderPro"
 OLD_APP_ID = "YTDownloader"
@@ -36,7 +40,7 @@ DEVELOPER = "Mynul Hasan"
 COPYRIGHT = "\u00a9 2026 Mynul Hasan. All rights reserved."
 VERSION = "1.0.0"
 PORT = 9614
-REPO_URL = "https://github.com/hellomynuls-a11y/yt-downloader"
+REPO_URL = "https://github.com/hellomynuls-a11y/downloader-pro"
 
 IS_WIN = sys.platform.startswith("win")
 
@@ -97,6 +101,7 @@ DEFAULT_SETTINGS = {
     "max_concurrent": 3,
     "default_quality": "1080",
     "subtitles": False,
+    "speed_boost": "boost",
     "start_with_windows": False,
 }
 
@@ -135,6 +140,14 @@ QUALITIES = [
     ("m4a", "Audio only - M4A"),
 ]
 QUALITY_LABEL = dict(QUALITIES)
+
+BOOST_MODES = [
+    ("off", "Normal (1 connection)", 1),
+    ("boost", "Boost (8 connections)", 8),
+    ("max", "Max (16 connections)", 16),
+]
+BOOST_LABEL = {k: l for k, l, _ in BOOST_MODES}
+BOOST_CONNS = {k: n for k, _, n in BOOST_MODES}
 LABEL_QUALITY = {v: k for k, v in QUALITIES}
 
 
@@ -177,8 +190,14 @@ def base_opts():
     return o
 
 
-def build_opts(quality, folder, subtitles):
+def build_opts(quality, folder, subtitles, speed="boost"):
     o = base_opts()
+    n = BOOST_CONNS.get(speed, 8)
+    o["boost_connections"] = n
+    o["concurrent_fragment_downloads"] = max(4, n)
+    if n <= 1:
+        # single connection: ask in 10 MB pieces so sites cannot slow it down
+        o["http_chunk_size"] = 10 * 1024 * 1024
     o["outtmpl"] = os.path.join(folder, "%(title).180B.%(ext)s")
     if quality in ("mp3", "m4a"):
         o["format"] = "ba[ext=m4a]/ba/b" if quality == "m4a" else "ba/b"
@@ -383,7 +402,8 @@ class Manager:
             if fp:
                 job.filename = fp
 
-        opts = build_opts(job.quality, job.folder, self.settings.get("subtitles"))
+        opts = build_opts(job.quality, job.folder, self.settings.get("subtitles"),
+                          self.settings.get("speed_boost", "boost"))
         opts["progress_hooks"] = [hook]
         opts["postprocessor_hooks"] = [pphook]
         try:
@@ -1027,6 +1047,7 @@ class App:
         base = (f"  ●  Browser link: {'ON' if self.server else 'OFF'} (port {PORT})"
                 f"     Active: {active}   Queued: {queued}"
                 f"     Speed: {human_size(speed) + '/s' if speed else '-'}"
+                f"  ({BOOST_LABEL.get(self.settings.get('speed_boost', 'boost'), '').split(' (')[0]})"
                 f"     Saving to: {self.settings['download_dir']}")
         if not FFMPEG:
             base += "     ⚠ ffmpeg missing"
@@ -1219,14 +1240,19 @@ class App:
         n_var = tk.IntVar(value=s["max_concurrent"])
         ttk.Spinbox(f, from_=1, to=8, textvariable=n_var, width=6).grid(row=5, column=0, sticky="w")
 
+        ttk.Label(f, text="Speed boost (more connections = faster on slow sites)",
+                  style="Card.TLabel").grid(row=6, column=0, sticky="w", pady=(14, 0))
+        b_var = tk.StringVar(value=BOOST_LABEL.get(s.get("speed_boost", "boost")))
+        ttk.Combobox(f, textvariable=b_var, state="readonly", width=26,
+                     values=[l for _, l, _ in BOOST_MODES]).grid(row=7, column=0, sticky="w")
         sub_var = tk.BooleanVar(value=s.get("subtitles", False))
         ttk.Checkbutton(f, text="Also download subtitles (English / Bangla, if available)",
                         variable=sub_var, style="Card.TCheckbutton").grid(
-            row=6, column=0, columnspan=2, sticky="w", pady=(14, 0))
+            row=8, column=0, columnspan=2, sticky="w", pady=(14, 0))
         auto_var = tk.BooleanVar(value=get_autostart())
         ttk.Checkbutton(f, text="Start with Windows (keeps the Chrome button working)",
                         variable=auto_var, style="Card.TCheckbutton").grid(
-            row=7, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            row=9, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         def save():
             s["download_dir"] = dir_var.get().strip() or default_download_dir()
@@ -1236,6 +1262,7 @@ class App:
             except (tk.TclError, ValueError):
                 pass
             s["subtitles"] = sub_var.get()
+            s["speed_boost"] = next((k for k, l, _ in BOOST_MODES if l == b_var.get()), "boost")
             s["start_with_windows"] = auto_var.get()
             set_autostart(auto_var.get())
             save_settings(s)
@@ -1245,7 +1272,7 @@ class App:
             w.destroy()
 
         btns = ttk.Frame(f, style="Card.TFrame")
-        btns.grid(row=8, column=0, columnspan=2, sticky="e", pady=(18, 0))
+        btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=(18, 0))
         ttk.Button(btns, text="Cancel", command=w.destroy).pack(side="right")
         ttk.Button(btns, text="Save", style="Accent.TButton", command=save).pack(
             side="right", padx=(0, 6))
