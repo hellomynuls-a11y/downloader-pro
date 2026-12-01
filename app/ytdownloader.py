@@ -89,6 +89,46 @@ DENO = find_tool("deno")
 
 SETTINGS_FILE = os.path.join(data_dir(), "settings.json")
 JOBS_FILE = os.path.join(data_dir(), "downloads.json")
+COOKIE_DIR = os.path.join(data_dir(), "cookies")
+COOKIE_FILE = os.path.join(data_dir(), "cookies.txt")
+
+
+def registrable_domain(host):
+    """youtube.com from www.youtube.com, youtu.be stays youtu.be."""
+    host = (host or "").lower().strip().split(":")[0]
+    parts = [p for p in host.split(".") if p]
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def save_cookies(host, text):
+    """Store cookies for one site and rebuild the combined cookies.txt."""
+    os.makedirs(COOKIE_DIR, exist_ok=True)
+    key = registrable_domain(host) or "site"
+    key = {"youtu.be": "youtube.com", "fb.watch": "facebook.com"}.get(key, key)
+    safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in key)
+    body = "\n".join(l for l in (text or "").splitlines() if l and not l.startswith("#"))
+    path = os.path.join(COOKIE_DIR, safe + ".txt")
+    if body.strip():
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(body + "\n")
+    combined = ["# Netscape HTTP Cookie File", "# Saved by Downloader Pro from your browser"]
+    for fn in sorted(os.listdir(COOKIE_DIR)):
+        if fn.endswith(".txt"):
+            try:
+                with open(os.path.join(COOKIE_DIR, fn), encoding="utf-8") as f:
+                    combined.append(f.read().rstrip("\n"))
+            except OSError:
+                pass
+    with open(COOKIE_FILE, "w", encoding="utf-8") as f:
+        f.write("\n".join(combined) + "\n")
+    return key
+
+
+def have_cookies():
+    try:
+        return os.path.getsize(COOKIE_FILE) > 80
+    except OSError:
+        return False
 
 
 def default_download_dir():
@@ -187,6 +227,8 @@ def base_opts():
         o["ffmpeg_location"] = FFMPEG
     if DENO:
         o["js_runtimes"] = {"deno": {"path": DENO}}
+    if have_cookies():
+        o["cookiefile"] = COOKIE_FILE
     return o
 
 
@@ -596,8 +638,11 @@ def clean_error(e):
     if "\x1b[" in msg:
         import re
         msg = re.sub(r"\x1b\[[0-9;]*m", "", msg)
-    if "Sign in to confirm" in msg:
-        msg = "YouTube asked to sign in (bot check). Try again later."
+    low = msg.lower()
+    if "sign in to confirm" in low or ("login required" in low) or "rate-limit" in low \
+            or "requested content is not available" in low or "age" in low and "confirm" in low:
+        msg = ("This video needs you to be logged in. Open the site in Chrome, log in, "
+               "then click the extension's 'Sync my logins' once and try again.")
     return msg.strip()[:300]
 
 
@@ -646,7 +691,8 @@ def make_server(manager, ui_queue):
             q = parse_qs(u.query)
             try:
                 if u.path == "/ping":
-                    return self._send(200, {"app": APP_ID, "version": VERSION})
+                    return self._send(200, {"app": APP_ID, "version": VERSION,
+                                            "has_cookies": have_cookies()})
                 if u.path == "/info":
                     return self._send(200, manager.video_info(q.get("url", [""])[0]))
                 if u.path == "/jobs":
@@ -675,6 +721,16 @@ def make_server(manager, ui_queue):
                     if fn:
                         fn(data.get("id"))
                     return self._send(200, {"ok": True})
+                if u.path == "/cookies":
+                    sites = data.get("sites") or []
+                    if data.get("host") and data.get("cookies"):
+                        sites = [{"host": data["host"], "cookies": data["cookies"]}]
+                    saved = []
+                    for it in sites:
+                        if it.get("cookies"):
+                            saved.append(save_cookies(it.get("host", ""), it["cookies"]))
+                    ui_queue.put(("cookies", saved))
+                    return self._send(200, {"ok": True, "saved": saved})
                 if u.path == "/show":
                     ui_queue.put(("show", None))
                     return self._send(200, {"ok": True})
@@ -1049,6 +1105,8 @@ class App:
                 f"     Speed: {human_size(speed) + '/s' if speed else '-'}"
                 f"  ({BOOST_LABEL.get(self.settings.get('speed_boost', 'boost'), '').split(' (')[0]})"
                 f"     Saving to: {self.settings['download_dir']}")
+        if have_cookies():
+            base += "     🔑 Browser login active"
         if not FFMPEG:
             base += "     ⚠ ffmpeg missing"
         self.status.configure(text=(f"  {msg}   |" if msg else "") + base)
@@ -1069,6 +1127,9 @@ class App:
                     self.mp3_btn.state(["!disabled"])
                 elif kind == "clear_url":
                     self.url_var.set("")
+                elif kind == "cookies":
+                    if val:
+                        self.set_status("Browser login synced for: " + ", ".join(val))
                 elif kind == "show":
                     self.show_window()
                 elif kind == "quit":
@@ -1295,7 +1356,10 @@ class App:
             "3.  Click  'Load unpacked'  and choose this folder:\n"
             f"        {ext}\n"
             "4.  Open any YouTube video – a blue  'Download'  button appears\n"
-            "     under the video. Keep this app running (it lives in the tray)."
+            "     under the video. Keep this app running (it lives in the tray).\n\n"
+            "For Instagram / locked Facebook videos, or when YouTube asks to sign in:\n"
+            "log in to that site in Chrome, click the Downloader Pro extension icon,\n"
+            "and press  'Sync my logins'  once.  🔑 Browser login active will show below."
         )
         ttk.Label(f, text="Chrome extension setup", style="Title.TLabel").pack(anchor="w")
         ttk.Label(f, text=steps, style="Card.TLabel", justify="left").pack(anchor="w", pady=10)

@@ -22,11 +22,18 @@ async function init() {
   const { quality } = await chrome.storage.local.get({ quality: "1080" });
   $("q").value = quality;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab && /youtube\.com\/(watch|shorts)|youtu\.be\//.test(tab.url || "")) {
+  if (tab && /(youtube\.com\/(watch|shorts)|youtu\.be\/|instagram\.com\/(reel|p|tv)|facebook\.com|fb\.watch|tiktok\.com\/.*\/video|pinterest\.[a-z.]+\/pin)/.test(tab.url || "")) {
     tabUrl = tab.url;
-    $("cur").textContent = (tab.title || "").replace(/ - YouTube$/, "");
+    $("cur").textContent = (tab.title || "").replace(/ - YouTube$/, "").replace(/ \| Instagram$/, "");
     $("go").disabled = false;
   }
+  $("sync").onclick = async () => {
+    $("sync").disabled = true;
+    $("sync").textContent = "Syncing…";
+    const r = await send({ type: "syncLogins" });
+    $("sync").textContent = r.ok ? "Login synced ✓" : (r.error || "Failed");
+    setTimeout(() => { $("sync").textContent = "🔑 Sync my logins"; $("sync").disabled = false; refresh(); }, 2000);
+  };
   $("go").onclick = async () => {
     $("go").disabled = true;
     const quality = $("q").value;
@@ -42,16 +49,24 @@ async function init() {
 }
 
 async function refresh() {
+  const p = await send({ type: "ping" });
+  if (p.ok) {
+    const has = p.data && p.data.has_cookies;
+    $("loginstate").textContent = has ? "✓ active" : "not set";
+    $("loginstate").style.color = has ? "#1e8e3e" : "#5f6368";
+  }
   const r = await send({ type: "jobs" });
   if (!r.ok) {
     $("state").textContent = "Offline";
     $("offline").style.display = "block";
     $("quick").style.display = "none";
+    $("login").style.display = "none";
     return;
   }
   $("state").textContent = "Connected";
   $("offline").style.display = "none";
   $("quick").style.display = "block";
+  $("login").style.display = "block";
   const jobs = r.data.jobs.slice(0, 8);
   const box = $("jobs");
   if (!jobs.length) { box.textContent = "No downloads yet."; return; }

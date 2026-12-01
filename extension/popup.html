@@ -32,7 +32,7 @@
 <header><img src="icons/icon48.png" alt=""><b>Downloader Pro</b><span id="state">…</span></header>
 <div class="card" id="offline">The Downloader Pro app is not running.<br>Open <b>Downloader Pro</b> from the Windows Start menu, then try again.</div>
 <div class="card" id="quick">
-  <div class="muted" id="cur" style="margin-bottom:8px">Open a YouTube video to download it.</div>
+  <div class="muted" id="cur" style="margin-bottom:8px">Open a video page to download it.</div>
   <div class="row">
     <select id="q">
       <option value="best">Best quality</option>
@@ -47,6 +47,13 @@
     </select>
     <button class="primary" id="go" disabled>Download</button>
   </div>
+</div>
+<div class="card" id="login">
+  <div class="meta" style="margin-bottom:6px">
+    <b style="color:#202124">Login for locked videos</b><span id="loginstate" class="muted"></span>
+  </div>
+  <div class="muted" style="font-size:12px;margin-bottom:8px">For Instagram, locked Facebook videos, or when YouTube asks to sign in. Log in to the site in Chrome first.</div>
+  <button class="primary" id="sync" style="width:100%;background:#1e8e3e">🔑 Sync my logins</button>
 </div>
 <div class="card">
   <div class="meta" style="margin-bottom:4px"><b style="color:#202124">Recent downloads</b><a id="open">Open app</a></div>
